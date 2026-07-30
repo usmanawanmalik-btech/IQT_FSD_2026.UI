@@ -1,29 +1,53 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AppComponent } from './app.component';
 
-describe('AppComponent', () => {
+import { of } from 'rxjs';
+import { FormsModule } from '@angular/forms';
+import { TaskService } from './services/task.service';
+import { UiStateService } from './services/ui-state.service';
+
+describe('AppComponent Integration Specs', () => {
+  let component: AppComponent;
+  let fixture: ComponentFixture<AppComponent>;
+  let mockTaskService: jasmine.SpyObj<TaskService>;
+
   beforeEach(async () => {
+    mockTaskService = jasmine.createSpyObj('TaskService', [
+      'getTasks',
+      'addTask',
+      'deleteTask',
+    ]);
+
+    // Default fallback return values to satisfy component hooks
+    mockTaskService.getTasks.and.returnValue(of({ tasks: [], totalCount: 0 }));
+
     await TestBed.configureTestingModule({
-      imports: [AppComponent],
+      imports: [AppComponent, FormsModule],
+      providers: [
+        { provide: TaskService, useValue: mockTaskService },
+        UiStateService,
+      ],
     }).compileComponents();
+
+    fixture = TestBed.createComponent(AppComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges(); // Triggers component lifecycle hooks like ngOnInit
   });
 
-  it('should create the app', () => {
-    const fixture = TestBed.createComponent(AppComponent);
-    const app = fixture.componentInstance;
-    expect(app).toBeTruthy();
+  it('should construct component cleanly and load starting parameters', () => {
+    expect(component).toBeTruthy();
+    expect(mockTaskService.getTasks).toHaveBeenCalled();
   });
 
-  it(`should have the 'IQT-FSD-2026' title`, () => {
-    const fixture = TestBed.createComponent(AppComponent);
-    const app = fixture.componentInstance;
-    expect(app.title).toEqual('IQT-FSD-2026');
+  it('should prevent invalid empty submissions from sending data over the network', () => {
+    component.taskTitle = '   '; // Input is empty spaces only
+    component.onSubmit();
+    expect(mockTaskService.addTask).not.toHaveBeenCalled();
   });
 
-  it('should render title', () => {
-    const fixture = TestBed.createComponent(AppComponent);
-    fixture.detectChanges();
-    const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h1')?.textContent).toContain('Hello, IQT-FSD-2026');
+  it('should block page indices outside valid lower bounds', () => {
+    component.currentPage.set(1);
+    component.goToPage(0); // Attempting to go below page 1
+    expect(component.currentPage()).toBe(1); // Should stay on page 1
   });
 });
